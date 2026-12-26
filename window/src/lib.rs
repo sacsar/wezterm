@@ -209,6 +209,9 @@ pub enum WindowEvent {
     PerformKeyAssignment(config::keyassignment::KeyAssignment),
 
     AdviseModifiersLedStatus(Modifiers, KeyboardLedStatus),
+
+    // A screen reader started (true) or stopped (false) reading the accessibility tree
+    AccessibilityActive(bool),
 }
 
 pub struct WindowEventSender {
@@ -305,6 +308,11 @@ pub trait WindowOps {
     /// cursor input location.  This is used primarily for
     /// the platform specific input method editor
     fn set_text_cursor_position(&self, _cursor: Rect) {}
+
+    /// Publish a new or changed accessibility tree
+    fn update_accessibility(&self, _update: accesskit::TreeUpdate) {
+        // Overridden for Wayland, no-op otherwise
+    }
 
     /// Initiate textual transfer from the clipboard
     fn get_clipboard(&self, clipboard: Clipboard) -> Future<String>;

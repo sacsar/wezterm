@@ -56,6 +56,7 @@ use smol::channel::Sender;
 use smol::Timer;
 use std::cell::{RefCell, RefMut};
 use std::collections::{HashMap, LinkedList};
+use std::convert::TryFrom;
 use std::ops::Add;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -69,6 +70,7 @@ use wezterm_term::color::ColorPalette;
 use wezterm_term::input::LastMouseClick;
 use wezterm_term::{Alert, Progress, StableRowIndex, TerminalConfiguration, TerminalSize};
 
+pub mod accessibility;
 pub mod background;
 pub mod box_model;
 pub mod charselect;
@@ -84,7 +86,9 @@ pub mod resize;
 mod selection;
 pub mod spawn;
 pub mod webgpu;
+
 use crate::spawn::SpawnWhere;
+use crate::termwindow::accessibility::AccessibilityState;
 use prevcursor::PrevCursorPos;
 
 const ATLAS_SIZE: usize = 128;
@@ -390,6 +394,7 @@ pub struct TermWindow {
     /// If is_some, the LEADER modifier is active until the specified instant.
     leader_is_down: Option<std::time::Instant>,
     dead_key_status: DeadKeyStatus,
+    accessibility: AccessibilityState,
     key_table_state: KeyTableState,
     show_tab_bar: bool,
     show_scroll_bar: bool,
@@ -713,6 +718,7 @@ impl TermWindow {
             input_map: InputMap::new(&config),
             leader_is_down: None,
             dead_key_status: DeadKeyStatus::None,
+            accessibility: Default::default(),
             show_tab_bar,
             show_scroll_bar: config.enable_scroll_bar,
             tab_bar: TabBarState::default(),
@@ -947,6 +953,13 @@ impl TermWindow {
                 self.focus_changed(focused, window);
                 Ok(true)
             }
+            WindowEvent::AccessibilityActive(active) => {
+                self.accessibility.active = active;
+                if self.accessibility.active {
+                    self.publish_accessibility_tree(window);
+                }
+                Ok(true)
+            }
             WindowEvent::MouseEvent(event) => {
                 self.mouse_event_impl(event, window);
                 Ok(true)
@@ -1004,6 +1017,9 @@ impl TermWindow {
                 Ok(true)
             }
             WindowEvent::NeedRepaint => {
+                if self.accessibility.active {
+                    self.schedule_accessibility_update(window);
+                }
                 if self.resizes_pending > 0 {
                     self.is_repaint_pending = true;
                     Ok(true)
@@ -2134,6 +2150,42 @@ impl TermWindow {
             );
             win.set_text_cursor_position(r);
         }
+    }
+
+    fn publish_accessibility_tree(&mut self, window: &Window) {
+        let Some(pane) = self.get_active_pane_or_overlay() else {
+            return;
+        };
+        let dims = pane.get_dimensions();
+        let top = self
+            .get_viewport(pane.pane_id())
+            .unwrap_or(dims.physical_top);
+        let (first_row, lines) = pane.get_lines(top..top + dims.viewport_rows as StableRowIndex);
+        let cursor = pane.get_cursor_position(); // None if the cursor is above the visible rows, as when scrolled
+        let cursor = usize::try_from(cursor.y - first_row)
+            .ok()
+            .map(|row| (row, cursor.x));
+        window.update_accessibility(accessibility::screen_tree(&lines, cursor));
+    }
+
+    fn schedule_accessibility_update(&mut self, window: &Window) {
+        if self.accessibility.update_pending {
+            // update already scheduled
+            return;
+        }
+        self.accessibility.update_pending = true;
+
+        let window = window.clone();
+        promise::spawn::spawn(async move {
+            Timer::after(Duration::from_millis(90)).await;
+            window.notify(TermWindowNotif::Apply(Box::new(move |tw| {
+                tw.accessibility.update_pending = false;
+                if let Some(window) = tw.window.clone() {
+                    tw.publish_accessibility_tree(&window);
+                }
+            })))
+        })
+        .detach();
     }
 
     fn activate_window(&mut self, window_idx: usize) -> anyhow::Result<()> {

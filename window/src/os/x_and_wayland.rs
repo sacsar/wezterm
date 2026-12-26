@@ -12,6 +12,7 @@ use crate::{
     Appearance, Clipboard, CursorIcon, Rect, RequestedWindowGeometry, ResizeIncrement, ScreenPoint,
     WindowEvent, WindowOps,
 };
+use accesskit::TreeUpdate;
 use async_trait::async_trait;
 use config::ConfigHandle;
 use promise::*;
@@ -406,6 +407,14 @@ impl WindowOps for Window {
             Self::X11(x) => x.set_clipboard(clipboard, text),
             #[cfg(feature = "wayland")]
             Self::Wayland(w) => w.set_clipboard(clipboard, text),
+        }
+    }
+
+    fn update_accessibility(&self, update: TreeUpdate) {
+        match self {
+            Self::X11(x) => x.update_accessibility(update),
+            #[cfg(feature = "wayland")]
+            Self::Wayland(w) => w.update_accessibility(update),
         }
     }
 }

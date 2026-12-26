@@ -33,6 +33,7 @@ cc.workspace = true
 embed-resource.workspace = true
 
 [dependencies]
+accesskit.workspace = true
 anyhow.workspace = true
 bitflags.workspace = true
 bytemuck.workspace = true
