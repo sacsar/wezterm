@@ -56,6 +56,7 @@ use smol::channel::Sender;
 use smol::Timer;
 use std::cell::{RefCell, RefMut};
 use std::collections::{HashMap, LinkedList};
+use std::convert::TryFrom;
 use std::ops::Add;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -2159,8 +2160,12 @@ impl TermWindow {
         let top = self
             .get_viewport(pane.pane_id())
             .unwrap_or(dims.physical_top);
-        let (_, lines) = pane.get_lines(top..top + dims.viewport_rows as StableRowIndex);
-        window.update_accessibility(accessibility::screen_tree(&lines));
+        let (first_row, lines) = pane.get_lines(top..top + dims.viewport_rows as StableRowIndex);
+        let cursor = pane.get_cursor_position(); // None if the cursor is above the visible rows, as when scrolled
+        let cursor = usize::try_from(cursor.y - first_row)
+            .ok()
+            .map(|row| (row, cursor.x));
+        window.update_accessibility(accessibility::screen_tree(&lines, cursor));
     }
 
     fn schedule_accessibility_update(&mut self, window: &Window) {

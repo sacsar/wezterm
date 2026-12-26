@@ -1,4 +1,4 @@
-use accesskit::{Node, NodeId, Role, TreeId, TreeInfo, TreeUpdate};
+use accesskit::{Node, NodeId, Role, TextPosition, TextSelection, TreeId, TreeInfo, TreeUpdate};
 use std::convert::TryFrom;
 use unicode_segmentation::UnicodeSegmentation;
 use wezterm_term::Line;
@@ -15,7 +15,8 @@ pub struct AccessibilityState {
     pub update_pending: bool,
 }
 
-pub fn screen_tree(lines: &[Line]) -> TreeUpdate {
+/// `cursor` is (row on screen, column in cells)
+pub fn screen_tree(lines: &[Line], cursor: Option<(usize, usize)>) -> TreeUpdate {
     let mut nodes = Vec::new();
     let mut line_ids = Vec::new();
     for (row, line) in lines.iter().enumerate() {
@@ -27,6 +28,18 @@ pub fn screen_tree(lines: &[Line]) -> TreeUpdate {
 
     let mut terminal = Node::new(Role::Terminal);
     terminal.set_label("Terminal");
+    if let Some((row, column)) = cursor {
+        if let Some(line) = lines.get(row) {
+            let position = TextPosition {
+                node: NodeId(FIRST_LINE_ID + row as u64),
+                character_index: character_index(line, column),
+            };
+            terminal.set_text_selection(TextSelection {
+                anchor: position,
+                focus: position,
+            })
+        }
+    }
     terminal.set_children(line_ids);
     nodes.push((TERMINAL_ID, terminal));
 
@@ -41,6 +54,16 @@ pub fn screen_tree(lines: &[Line]) -> TreeUpdate {
         tree_id: TreeId::ROOT,
         focus: TERMINAL_ID,
     }
+}
+
+/// Return the position in the lines' character_lengths array of the character under the cursor. Starts from 0.
+fn character_index(line: &Line, column: usize) -> usize {
+    // Cell_index is the running sum of the cell widths (columns). Therefore, counting the cells
+    // which start before column gives us the index of the character under the cursor. We add cell.width()
+    // to accout for the cursor at a column "inside" a wide character
+    line.visible_cells()
+        .filter(|cell| cell.cell_index() + cell.width() <= column)
+        .count()
 }
 
 fn text_run_for_line(text: &str, wrapped: bool) -> Node {
@@ -98,10 +121,19 @@ mod tests {
 
     #[test]
     fn every_child_is_in_the_tree() {
-        let update = screen_tree(&[]);
+        let update = screen_tree(&[], None);
         let ids: Vec<NodeId> = update.nodes.iter().map(|(id, _)| *id).collect();
         for (_, node) in &update.nodes {
             assert!(node.children().iter().all(|child| ids.contains(child)));
         }
+    }
+
+    #[test]
+    fn wide_characters_take_two_columns() {
+        let line = Line::from_text("中a", &Default::default(), 0, None);
+        assert_eq!(character_index(&line, 0), 0);
+        assert_eq!(character_index(&line, 2), 1);
+        assert_eq!(character_index(&line, 50), 2);
+        assert_eq!(character_index(&line, 1), 0);
     }
 }
