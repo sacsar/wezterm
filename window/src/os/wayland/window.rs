@@ -333,6 +333,7 @@ impl WaylandWindow {
             wegl_surface: None,
             gl_state: None,
             ext_background_effect_surface: None,
+            accessibility: crate::os::accessibility::new_adapter(),
         }));
 
         let window_handle = Window::Wayland(WaylandWindow(window_id));
@@ -610,6 +611,7 @@ pub struct WaylandWindowInner {
     wegl_surface: Option<WlEglSurface>,
     gl_state: Option<Rc<glium::backend::Context>>,
     ext_background_effect_surface: Option<ExtBackgroundEffectSurfaceV1>,
+    accessibility: accesskit_unix::Adapter,
 }
 
 impl WaylandWindowInner {
@@ -1135,6 +1137,7 @@ impl WaylandWindowInner {
         self.key_repeat.take();
         self.events.dispatch(WindowEvent::FocusChanged(focused));
         self.text_cursor.take();
+        self.accessibility.update_window_focus_state(focused);
     }
 
     pub(crate) fn appearance_changed(&mut self, appearance: Appearance) {

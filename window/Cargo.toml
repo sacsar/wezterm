@@ -17,6 +17,8 @@ gl_generator.workspace = true
 wayland = ["wayland-client", "smithay-client-toolkit", "wayland-egl", "wayland-protocols", "wayland-backend", "wayland-protocols-plasma"]
 
 [dependencies]
+accesskit.workspace = true
+accesskit_unix.workspace = true
 async-channel.workspace = true
 async-io.workspace = true
 async-task.workspace = true
@@ -68,6 +70,7 @@ windows = { workspace=true, features = [
 winreg.workspace = true
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+accesskit.workspace = true
 dirs-next.workspace = true
 filedescriptor.workspace = true
 futures-lite.workspace = true
