@@ -20,5 +20,5 @@ pub use self::macos::*;
 
 pub mod parameters;
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(target_os = "macos"), feature = "wayland"))]
 pub(crate) mod accessibility;

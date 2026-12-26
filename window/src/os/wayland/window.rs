@@ -1,16 +1,4 @@
-use std::any::Any;
-use std::cell::RefCell;
-use std::cmp::max;
-use std::convert::TryInto;
-use std::io::Read;
-use std::num::NonZeroU32;
-use std::os::fd::AsRawFd;
-use std::path::PathBuf;
-use std::ptr::NonNull;
-use std::rc::Rc;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-
+use accesskit::TreeUpdate;
 use anyhow::{anyhow, bail};
 use async_io::Timer;
 use async_trait::async_trait;
@@ -35,6 +23,18 @@ use smithay_client_toolkit::shell::xdg::window::{
 };
 use smithay_client_toolkit::shell::xdg::XdgSurface;
 use smithay_client_toolkit::shell::WaylandSurface;
+use std::any::Any;
+use std::cell::RefCell;
+use std::cmp::max;
+use std::convert::TryInto;
+use std::io::Read;
+use std::num::NonZeroU32;
+use std::os::fd::AsRawFd;
+use std::path::PathBuf;
+use std::ptr::NonNull;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use wayland_client::protocol::wl_callback::WlCallback;
 use wayland_client::protocol::wl_keyboard::{Event as WlKeyboardEvent, KeyState};
 use wayland_client::protocol::wl_pointer::{ButtonState, WlPointer};
@@ -333,7 +333,7 @@ impl WaylandWindow {
             wegl_surface: None,
             gl_state: None,
             ext_background_effect_surface: None,
-            accessibility: crate::os::accessibility::new_adapter(),
+            accessibility: crate::os::accessibility::new_adapter(window_id),
         }));
 
         let window_handle = Window::Wayland(WaylandWindow(window_id));
@@ -524,6 +524,13 @@ impl WindowOps for WaylandWindow {
         let config = config.clone();
         WaylandConnection::with_window_inner(self.0, move |inner| {
             inner.config_did_change(config);
+            Ok(())
+        });
+    }
+
+    fn update_accessibility(&self, update: TreeUpdate) {
+        WaylandConnection::with_window_inner(self.0, |inner| {
+            inner.accessibility.update_if_active(move || update);
             Ok(())
         });
     }

@@ -69,6 +69,7 @@ use wezterm_term::color::ColorPalette;
 use wezterm_term::input::LastMouseClick;
 use wezterm_term::{Alert, Progress, StableRowIndex, TerminalConfiguration, TerminalSize};
 
+pub mod accessibility;
 pub mod background;
 pub mod box_model;
 pub mod charselect;
@@ -84,7 +85,9 @@ pub mod resize;
 mod selection;
 pub mod spawn;
 pub mod webgpu;
+
 use crate::spawn::SpawnWhere;
+use crate::termwindow::accessibility::placeholder_tree;
 use prevcursor::PrevCursorPos;
 
 const ATLAS_SIZE: usize = 128;
@@ -390,6 +393,7 @@ pub struct TermWindow {
     /// If is_some, the LEADER modifier is active until the specified instant.
     leader_is_down: Option<std::time::Instant>,
     dead_key_status: DeadKeyStatus,
+    accessibility_active: bool,
     key_table_state: KeyTableState,
     show_tab_bar: bool,
     show_scroll_bar: bool,
@@ -713,6 +717,7 @@ impl TermWindow {
             input_map: InputMap::new(&config),
             leader_is_down: None,
             dead_key_status: DeadKeyStatus::None,
+            accessibility_active: false,
             show_tab_bar,
             show_scroll_bar: config.enable_scroll_bar,
             tab_bar: TabBarState::default(),
@@ -1061,6 +1066,13 @@ impl TermWindow {
                 Ok(true)
             }
             WindowEvent::DraggedFile(_) => Ok(true),
+            WindowEvent::AccessibilityActive(active) => {
+                self.accessibility_active = active;
+                if self.accessibility_active {
+                    window.update_accessibility(placeholder_tree());
+                }
+                Ok(true)
+            }
         }
     }
 
